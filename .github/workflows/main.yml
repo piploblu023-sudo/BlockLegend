@@ -30,27 +30,19 @@ jobs:
           mkdir -p extracted
           unzip -o BlockPuzzle_Android_GitHub.zip -d extracted
           PROJECT_DIR=$(dirname "$(find extracted -name gradlew -type f | head -n 1)")
-          if [ ! -f "$PROJECT_DIR/gradlew" ]; then
-            echo "ERROR: gradlew not found"
-            exit 1
-          fi
+          test -f "$PROJECT_DIR/gradlew"
           cp -a "$PROJECT_DIR"/. .
           chmod +x gradlew
 
       - name: Configure Maven mirror
         run: |
           cat > mirror.gradle <<'EOF'
-          beforeSettings { settings ->
+          settingsEvaluated { settings ->
               settings.pluginManagement.repositories.maven {
                   url = uri("https://maven-central.storage-download.googleapis.com/maven2")
               }
-          }
 
-          beforeProject { project ->
-              project.buildscript.repositories.maven {
-                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
-              }
-              project.repositories.maven {
+              settings.dependencyResolutionManagement.repositories.maven {
                   url = uri("https://maven-central.storage-download.googleapis.com/maven2")
               }
           }
@@ -58,13 +50,10 @@ jobs:
 
       - name: Build APK
         run: |
-          for attempt in 1 2 3; do
-            ./gradlew assembleDebug --no-daemon --init-script mirror.gradle && break
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            sleep $((attempt * 30))
-          done
+          ./gradlew assembleDebug \
+            --no-daemon \
+            --init-script mirror.gradle \
+            --refresh-dependencies
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
